@@ -352,8 +352,9 @@
     let timers = [];
     let audioCtx = null;
 
-    // Exact message to speak twice
-    const VOICE_MESSAGE = "The person you wish to talk not able to reach";
+    // Load your recorded IVR MP3
+    const ivrAudio = new Audio('ivr.mp3');
+    ivrAudio.preload = 'auto';
 
     // Standard DTMF keypad tone frequencies
     const DTMF = {
@@ -440,21 +441,31 @@
       timers = [];
     }
 
-    function speakMessage(timesLeft) {
+    // Unlock MP3 playback on Android/mobile during the user's button tap
+    function unlockIvrAudio() {
+      ivrAudio.muted = true;
+      const playPromise = ivrAudio.play();
+      if (playPromise !== undefined) {
+        playPromise.then(() => {
+          ivrAudio.pause();
+          ivrAudio.currentTime = 0;
+          ivrAudio.muted = false;
+        }).catch(() => {
+          ivrAudio.muted = false;
+        });
+      }
+    }
+
+    function playIvrMessage(timesLeft) {
       if (!isCallActive) return;
 
-      const utterance = new SpeechSynthesisUtterance(VOICE_MESSAGE);
-      utterance.lang = 'en-IN';
-      utterance.rate = 0.92;
-      utterance.pitch = 1.0;
-
-      utterance.onend = () => {
+      ivrAudio.currentTime = 0;
+      ivrAudio.onended = () => {
         if (!isCallActive) return;
         if (timesLeft > 1) {
-          const pauseTimer = setTimeout(() => speakMessage(timesLeft - 1), 1200);
+          const pauseTimer = setTimeout(() => playIvrMessage(timesLeft - 1), 1200);
           timers.push(pauseTimer);
         } else {
-          // Disconnect after speaking twice
           const endTimer = setTimeout(() => {
             if (!isCallActive) return;
             callStatus.textContent = 'Call ended';
@@ -466,7 +477,7 @@
         }
       };
 
-      window.speechSynthesis.speak(utterance);
+      ivrAudio.play().catch(() => {});
     }
 
     function startFakeCall() {
@@ -477,15 +488,15 @@
       callStatus.textContent = 'Calling...';
       callScreen.classList.add('active');
 
-      // Unlock audio & clear any queued speech
+      // Unlock both tone generator and MP3 player
       getAudioContext();
-      window.speechSynthesis.cancel();
+      unlockIvrAudio();
 
-      // Wait 2.5 seconds like a real network lookup, then speak twice
+      // Wait 2.5 seconds like a real network lookup, then play MP3 twice
       const connectTimer = setTimeout(() => {
         if (!isCallActive) return;
         callStatus.textContent = '00:00';
-        speakMessage(2);
+        playIvrMessage(2);
       }, 2500);
       timers.push(connectTimer);
     }
@@ -493,7 +504,9 @@
     function endCall() {
       isCallActive = false;
       clearAllTimers();
-      window.speechSynthesis.cancel();
+      ivrAudio.pause();
+      ivrAudio.currentTime = 0;
+      ivrAudio.onended = null;
       callScreen.classList.remove('active');
       document.getElementById('mute-btn').classList.remove('toggled');
       document.getElementById('speaker-btn').classList.remove('toggled');
