@@ -1,6 +1,6 @@
 {
-  "name": "Phone",
-  "short_name": "Phone",
+  "name": "Phoner",
+  "short_name": "Phoner",
   "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#ffffff",
