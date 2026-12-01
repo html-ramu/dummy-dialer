@@ -1,4 +1,4 @@
-const CACHE_NAME = 'phoner-v3';
+const CACHE_NAME = 'phoner-v4';
 const ASSETS = [
   './',
   './index.html',
