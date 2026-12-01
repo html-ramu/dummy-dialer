@@ -354,10 +354,8 @@
     let isCallActive = false;
     let timers = [];
     let audioCtx = null;
-
-    // Load your recorded IVR MP3
-    const ivrAudio = new Audio('ivr.mp3');
-    ivrAudio.preload = 'auto';
+    let ivrBuffer = null;
+    let ivrSource = null;
 
     // Standard DTMF keypad tone frequencies
     const DTMF = {
@@ -375,6 +373,18 @@
         audioCtx.resume();
       }
       return audioCtx;
+    }
+
+    async function loadIvrBuffer() {
+      if (ivrBuffer) return ivrBuffer;
+      try {
+        const res = await fetch('ivr.mp3');
+        const data = await res.arrayBuffer();
+        ivrBuffer = await getAudioContext().decodeAudioData(data);
+        return ivrBuffer;
+      } catch (e) {
+        return null;
+      }
     }
 
     function playTone(freqs, duration = 0.1) {
@@ -444,26 +454,18 @@
       timers = [];
     }
 
-    // Unlock MP3 playback on Android/mobile during the user's button tap
-    function unlockIvrAudio() {
-      ivrAudio.muted = true;
-      const playPromise = ivrAudio.play();
-      if (playPromise !== undefined) {
-        playPromise.then(() => {
-          ivrAudio.pause();
-          ivrAudio.currentTime = 0;
-          ivrAudio.muted = false;
-        }).catch(() => {
-          ivrAudio.muted = false;
-        });
-      }
-    }
-
-    function playIvrMessage(timesLeft) {
+    async function playIvrMessage(timesLeft) {
       if (!isCallActive) return;
 
-      ivrAudio.currentTime = 0;
-      ivrAudio.onended = () => {
+      const buffer = await loadIvrBuffer();
+      if (!isCallActive || !buffer) return;
+
+      const ctx = getAudioContext();
+      ivrSource = ctx.createBufferSource();
+      ivrSource.buffer = buffer;
+      ivrSource.connect(ctx.destination);
+
+      ivrSource.onended = () => {
         if (!isCallActive) return;
         if (timesLeft > 1) {
           const pauseTimer = setTimeout(() => playIvrMessage(timesLeft - 1), 1200);
@@ -480,7 +482,7 @@
         }
       };
 
-      ivrAudio.play().catch(() => {});
+      ivrSource.start(0);
     }
 
     function startFakeCall() {
@@ -491,9 +493,9 @@
       callStatus.textContent = 'Calling...';
       callScreen.classList.add('active');
 
-      // Unlock both tone generator and MP3 player
+      // Unlock AudioContext and preload MP3 during button tap
       getAudioContext();
-      unlockIvrAudio();
+      loadIvrBuffer();
 
       // Wait 2.5 seconds like a real network lookup, then play MP3 twice
       const connectTimer = setTimeout(() => {
@@ -507,9 +509,11 @@
     function endCall() {
       isCallActive = false;
       clearAllTimers();
-      ivrAudio.pause();
-      ivrAudio.currentTime = 0;
-      ivrAudio.onended = null;
+      if (ivrSource) {
+        try { ivrSource.stop(); } catch (e) {}
+        ivrSource.onended = null;
+        ivrSource = null;
+      }
       callScreen.classList.remove('active');
       document.getElementById('mute-btn').classList.remove('toggled');
       document.getElementById('speaker-btn').classList.remove('toggled');
